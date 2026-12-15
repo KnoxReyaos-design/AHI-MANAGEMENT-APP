@@ -1368,7 +1368,35 @@ list=a.slice(0,250).map(r=>`<details class="aud"><summary><span class="an">${esc
 $('view').innerHTML=`<div class="card"><h3>Audit trail · newest first</h3>${a.length?`<div class="audlist">${list}</div>${a.length>250?'<p class="muted">Showing the latest 250 events.</p>':''}`:'<div class="empty"><strong>No audit events yet</strong></div>'}</div>`}
 };
 async function failLogin(e){const m=e?.message||'Sign in failed';$('err').textContent=m;}
-$('sign').onclick=async()=>{const b=$('sign'),email=$('email').value.trim(),password=$('pass').value;$('err').textContent='';if(!email||!password){$('err').textContent='Enter both your staff email and password.';return}b.disabled=true;b.textContent='Signing in…';try{const{data,error}=await db.auth.signInWithPassword({email,password});if(error)throw error;await login(data.session)}catch(e){$('err').textContent=niceErr(e,'Sign in failed. Check your connection and try again.')}finally{b.disabled=false;b.textContent='Sign in'}};
+const SIGNIN_URL='https://aeaxkcebentrcdauksnf.supabase.co',SIGNIN_KEY='sb_publishable_VTyhRC9EryO0pVOX0-vGRg_cvgm6ZMr';
+const isNetErr=e=>{const m=String((e&&(e.message||e.msg))||e||'');return !m.trim()||/failed to fetch|networkerror|load failed|network request failed|fetch failed|timeout|aborted/i.test(m)||(e&&(e.name==='AuthRetryableFetchError'||e.name==='AbortError'))};
+async function diagnoseNet(){
+ if(navigator.onLine===false)return 'Your phone is offline. Turn on mobile data or Wi-Fi and try again.';
+ const ping=async(u,h)=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),8000);try{const r=await fetch(u,{headers:h||{},cache:'no-store',signal:c.signal});return{ok:true,status:r.status}}catch(x){return{ok:false,err:x}}finally{clearTimeout(t)}};
+ const sb=await ping(SIGNIN_URL+'/auth/v1/health',{apikey:SIGNIN_KEY});
+ if(sb.ok&&sb.status<500)return null;
+ if(sb.ok)return 'The AHI server answered with an error ('+sb.status+'). If this keeps happening, the database project may be paused or restarting. Check the Supabase dashboard.';
+ const other=await ping('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.0/package.json');
+ if(!other.ok)return 'No internet access reached the app. Check mobile data, Wi-Fi, or data-saver/VPN settings and try again.';
+ return 'Internet works, but the AHI server could not be reached. The Supabase project may be paused, or your network/DNS is blocking supabase.co. Open the Supabase dashboard to check the project status, or try another network.';
+}
+$('sign').onclick=async()=>{const b=$('sign'),email=$('email').value.trim(),password=$('pass').value;$('err').textContent='';if(!email||!password){$('err').textContent='Enter both your staff email and password.';return}b.disabled=true;b.textContent='Signing in…';
+ let session=null;
+ try{
+  let res;
+  try{res=await db.auth.signInWithPassword({email,password});if(res.error&&isNetErr(res.error))throw res.error}
+  catch(e){if(!isNetErr(e))throw e;b.textContent='Retrying…';await new Promise(r=>setTimeout(r,1500));res=await db.auth.signInWithPassword({email,password})}
+  if(res.error)throw res.error;
+  session=res.data.session;
+ }catch(e){
+  if(isNetErr(e)){const d=await diagnoseNet();$('err').textContent=d||'The server was slow to respond. Please try again.'}
+  else $('err').textContent=niceErr(e,'Sign in failed. Please try again.');
+  b.disabled=false;b.textContent='Sign in';return;
+ }
+ try{await login(session)}
+ catch(e){const m=niceErr(e,'');$('err').textContent='Signed in, but the workspace could not load'+(m?': '+m:'. Check your connection and try again.')}
+ finally{b.disabled=false;b.textContent='Sign in'}
+};
 $('peek').onclick=()=>{const p=$('pass'),show=p.type==='password';p.type=show?'text':'password';$('peek').textContent=show?'Hide':'Show';$('peek').setAttribute('aria-label',show?'Hide password':'Show password')};
 $('out2').onclick=()=>$('out').click();$('moreclose').onclick=()=>$('more').close();$('menuopen').onclick=()=>$('drawer').showModal();$('menuright').onclick=()=>$('drawerR').showModal();$('drawerRout').onclick=()=>$('out').click();['drawer','drawerR'].forEach(i=>$(i).addEventListener('click',e=>{if(e.target===$(i))$(i).close()}));$('drawerout').onclick=()=>$('out').click();
 $('pass').onkeydown=e=>{if(e.key==='Enter')$('sign').click()};$('out').onclick=async()=>{const b=$('out');b.disabled=true;try{const{error}=await db.auth.signOut({scope:'local'});if(error)throw error;location.reload()}catch(e){msg(e?.message||'Could not sign out. Try again.','error');b.disabled=false}};

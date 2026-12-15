@@ -4,7 +4,7 @@
      (bypassing the HTTP cache), takes over at once, and deletes every older ahi-client-* cache.
    - index.html is also fingerprinted (SHA-256) so the page can tell when a newer index.html is live
      even if this file was not changed. */
-const VERSION = 'v71';
+const VERSION = 'v72';
 const CDN_CACHE = 'ahi-cdn-v1';   /* pinned library files; kept across app updates */
 const CACHE_NAME = 'ahi-client-' + VERSION;
 const CACHE_PREFIX = 'ahi-client-';
